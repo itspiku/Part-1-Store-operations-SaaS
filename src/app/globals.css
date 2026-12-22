@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+:root {
+  --canvas: #f5f6f3;
+  --surface: #ffffff;
+  --sunken: #eceee8;
+  --ink: #17201c;
+  --muted: #56625c;
+  --line: #d9ddd5;
+  --field: #8b968f;
+  --accent: #0f6b4f;
+  --accent-ink: #ffffff;
+  --accent-soft: #dff0e8;
+  --rail: #14211c;
+  --rail-ink: #dfe8e2;
+  --rail-muted: #9db0a6;
+  --rail-active: #24382f;
+  --warn: #8a4b00;
+  --warn-soft: #fdeed3;
+  --bad: #a92a20;
+  --bad-soft: #fbe4e1;
+  --info: #1f5488;
+  --info-soft: #e0ecf8;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #101613;
+    --surface: #18201c;
+    --sunken: #212b26;
+    --ink: #e8eeea;
+    --muted: #a2afa8;
+    --line: #2d3933;
+    --field: #6d7b74;
+    --accent: #5cc79d;
+    --accent-ink: #0b1a14;
+    --accent-soft: #17382c;
+    --rail: #0b100e;
+    --rail-ink: #dfe8e2;
+    --rail-muted: #93a59b;
+    --rail-active: #1e2c26;
+    --warn: #f0b75e;
+    --warn-soft: #3a2b10;
+    --bad: #f2938a;
+    --bad-soft: #43201d;
+    --info: #8fbeee;
+    --info-soft: #1a2f45;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-rail: var(--rail);
+  --color-rail-ink: var(--rail-ink);
+  --color-rail-muted: var(--rail-muted);
+  --color-rail-active: var(--rail-active);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
