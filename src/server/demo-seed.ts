@@ -97,6 +97,12 @@ export async function resetDemo(password: string, now = new Date()) {
   });
 }
 
+/** Makes the demo logins match the current password, leaving the demo stores as they are. */
+export async function syncDemoPassword(password: string) {
+  const passwordHash = await hashPassword(password);
+  await systemDb().transaction((tx) => ensureUsers(tx, passwordHash));
+}
+
 async function ensureUsers(tx: Tx, passwordHash: string) {
   const ids = {} as Record<DemoRole, string>;
   for (const [role, { email, name }] of Object.entries(demoAccounts) as [DemoRole, { email: string; name: string }][]) {

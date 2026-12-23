@@ -1,7 +1,9 @@
 // Prepares a hosted database: creates the two limited roles, applies new
 // migrations, and fills the demo stores the first time.
 //
-//   ADMIN_DATABASE_URL    the database owner's direct (not pooled) address
+//   ADMIN_DATABASE_URL    the database owner's direct (not pooled) address. On AWS, where the
+//                         password is stored apart from the rest, set ADMIN_DATABASE_HOST, _NAME,
+//                         _USER and _PASSWORD instead
 //   DATABASE_URL_TENANT   address the app uses for store data, user app_tenant
 //   DATABASE_URL_SYSTEM   address the app uses for login and billing, user app_system
 //   DEMO_PASSWORD         optional; creates the demo stores if they are missing
@@ -25,7 +27,15 @@ function passwordFor(role: string, name: string): string {
   return password;
 }
 
-const adminUrl = required("ADMIN_DATABASE_URL");
+function ownerUrl(): string {
+  if (process.env.ADMIN_DATABASE_URL) return process.env.ADMIN_DATABASE_URL;
+  const url = new URL(`postgres://${required("ADMIN_DATABASE_HOST")}/${required("ADMIN_DATABASE_NAME")}?sslmode=verify-full`);
+  url.username = required("ADMIN_DATABASE_USER");
+  url.password = encodeURIComponent(required("ADMIN_DATABASE_PASSWORD"));
+  return url.toString();
+}
+
+const adminUrl = ownerUrl();
 await provisionRoles(adminUrl, {
   app_tenant: passwordFor("app_tenant", "DATABASE_URL_TENANT"),
   app_system: passwordFor("app_system", "DATABASE_URL_SYSTEM"),
@@ -50,11 +60,14 @@ console.log("Store isolation is active for app_tenant");
 if (process.env.DEMO_PASSWORD) {
   const { systemDb, closePools } = await import("../src/server/db/client");
   const { stores } = await import("../src/server/db/schema");
+  const { resetDemo, syncDemoPassword } = await import("../src/server/demo-seed");
   // This role can see demo stores only, so an empty list means there are none yet.
   if ((await systemDb().select({ id: stores.id }).from(stores)).length === 0) {
-    const { resetDemo } = await import("../src/server/demo-seed");
     await resetDemo(process.env.DEMO_PASSWORD);
     console.log("Demo stores created");
+  } else {
+    // The password may be new, for example after restoring a backup.
+    await syncDemoPassword(process.env.DEMO_PASSWORD);
   }
   await closePools();
 }
