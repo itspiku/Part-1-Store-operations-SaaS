@@ -25,6 +25,8 @@ Object.assign(process.env, {
   STRIPE_PRO_PRICE_ID: "price_e2e",
   // The real invoice reader can be connected by setting both; the tests only look at the link.
   INVOICE_READER_URL: process.env.INVOICE_READER_URL ?? "http://localhost:9",
+  SUPPORT_AGENT_URL: "http://localhost:9",
+  SUPPORT_AGENT_SECRET: "e2e-agent-e2e-agent-e2e-agent-e2e-ag",
   INVOICE_READER_SECRET: process.env.INVOICE_READER_SECRET ?? "e2e-reader-e2e-reader-e2e-reader-e2e",
 });
 
