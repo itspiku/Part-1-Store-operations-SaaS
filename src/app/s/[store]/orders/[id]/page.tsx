@@ -5,7 +5,7 @@ import { LocalTime } from "@/components/local-time";
 import { RefundForm } from "@/components/refund-form";
 import { RefundDecision } from "@/components/refund-decision";
 import { OrderStatus, RefundStatus } from "@/components/status";
-import { PageHeader, Panel, Table, Td, Th } from "@/components/ui";
+import { Notice, PageHeader, Panel, Table, Td, Th } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { idParam } from "@/lib/params";
 import { can } from "@/lib/permissions";
@@ -20,11 +20,12 @@ const steps: Record<Status, string> = { pending: "", paid: "Mark as paid", shipp
 export default async function OrderPage({ params }: PageProps<"/s/[store]/orders/[id]">) {
   const { store: slug, id: rawId } = await params;
   const id = idParam(rawId);
-  const { order, customer, items, refunds, refundableCents, role } = await loadInStore(slug, "order:read", async (ctx) => ({
+  const { order, customer, items, refunds, refundableCents, refundWindow, role } = await loadInStore(slug, "order:read", async (ctx) => ({
     role: ctx.role,
     ...(await getOrder(ctx, id)),
   }));
   const money = (cents: number) => formatMoney(cents, order.currency);
+  const refundsLate = refundWindow?.closed ?? false;
   const timeline = [
     ["Placed", order.placedAt], ["Paid", order.paidAt], ["Shipped", order.shippedAt],
     ["Delivered", order.deliveredAt], ["Cancelled", order.cancelledAt],
@@ -77,7 +78,7 @@ export default async function OrderPage({ params }: PageProps<"/s/[store]/orders
                       <RefundStatus status={refund.status} />
                     </div>
                     <p className="mt-2">{refund.reason}</p>
-                    <p className="mt-1 text-sm text-muted">Requested by {refund.requestedByName}, <LocalTime value={refund.createdAt} /></p>
+                    <p className="mt-1 text-sm text-muted">{refund.requestedByType === "agent" ? "Recorded" : "Requested"} by {refund.requestedByName}, <LocalTime value={refund.createdAt} /></p>
                     {refund.decidedAt && (
                       <p className="text-sm text-muted">
                         {refund.status === "rejected" ? "Rejected" : "Approved"} by {refund.decidedByName}, <LocalTime value={refund.decidedAt} />
@@ -94,10 +95,18 @@ export default async function OrderPage({ params }: PageProps<"/s/[store]/orders
 
           {can(role, "refund:request") && refundableCents > 0 && (
             <Panel title="Request a refund">
+              {refundWindow && refundsLate && (
+                <div className="px-5 pt-5">
+                  <Notice tone="warn">
+                    The {refundWindow.days}-day refund window closed on <LocalTime value={refundWindow.endsAt} dateOnly />.{" "}
+                    {can(role, "refund:late") ? "You can still request one as an exception." : "Ask a manager or owner to request this one."}
+                  </Notice>
+                </div>
+              )}
               {/* A new key after each refund, so the next one is a separate request. */}
-              <RefundForm key={refunds.length} action={requestRefundAction.bind(null, slug, id)} currency={order.currency} refundableCents={refundableCents}
+              {refundsLate && !can(role, "refund:late") ? <div className="pb-5" /> : <RefundForm key={refunds.length} action={requestRefundAction.bind(null, slug, id)} currency={order.currency} refundableCents={refundableCents}
                 subtotalCents={order.subtotalCents} taxCents={order.taxCents} idempotencyKey={crypto.randomUUID()}
-                items={items.map(({ id, name, unitCents, quantity, refundedQuantity }) => ({ id, name, unitCents, left: quantity - refundedQuantity }))} />
+                items={items.map(({ id, name, unitCents, quantity, refundedQuantity }) => ({ id, name, unitCents, left: quantity - refundedQuantity }))} />}
             </Panel>
           )}
         </div>

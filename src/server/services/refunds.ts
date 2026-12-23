@@ -15,7 +15,7 @@ import { AppError, notFound } from "../errors";
 import type { StoreContext, StoreRunner } from "../store-context";
 import { audit } from "./audit";
 import { PAGE_SIZE } from "./customers";
-import { lockOrder, quantitiesInRefunds } from "./orders";
+import { lockOrder, quantitiesInRefunds, refundWindow, shippingInRefunds } from "./orders";
 import { simulatedProvider, type RefundProvider, type RefundResult } from "./refund-provider";
 
 export type RefundStatus = (typeof refunds.$inferSelect)["status"];
@@ -67,12 +67,12 @@ export async function requestRefund(ctx: StoreContext, input: RefundRequest) {
     throw new AppError("conflict", "This form was already used for a different refund. Reload and try again.");
   }
 
-  if (!order.paidAt) throw new AppError("conflict", "This order hasn't been paid, so there is nothing to refund.");
-  const windowEnds = order.paidAt.getTime() + ctx.store.refundWindowDays * 24 * 60 * 60 * 1000;
-  if (Date.now() > windowEnds && !can(ctx.role, "refund:late")) {
+  const window = refundWindow(ctx, order);
+  if (!window) throw unpaid();
+  if (window.closed && !can(ctx.role, "refund:late")) {
     throw new AppError(
       "forbidden",
-      `The ${ctx.store.refundWindowDays}-day refund window has closed. Ask a manager to request this one.`,
+      `The ${window.days}-day refund window has closed. Ask a manager to request this one.`,
     );
   }
 
@@ -90,7 +90,7 @@ export async function requestRefund(ctx: StoreContext, input: RefundRequest) {
       .select()
       .from(orderItems)
       .where(and(eq(orderItems.storeId, ctx.store.id), eq(orderItems.orderId, order.id)));
-    const alreadyRefunded = await quantitiesInRefunds(ctx, order.id);
+    const alreadyRefunded = await quantitiesInRefunds(ctx, [order.id]);
     for (const { orderItemId, quantity } of input.items) {
       const item = ordered.find((row) => row.id === orderItemId);
       if (!item) throw notFound("Order item");

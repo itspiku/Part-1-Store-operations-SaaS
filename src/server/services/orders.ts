@@ -21,8 +21,6 @@ export const nextStatuses: Record<OrderStatus, OrderStatus[]> = {
 };
 
 const MAX_TOTAL_CENTS = 100_000_000;
-
-export async function listOrders(
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Needs a join to customers, because it searches their names. */
@@ -37,6 +35,8 @@ export function orderFilter(ctx: StoreContext, filter: { q?: string; status?: Or
         ilike(customers.email, contains(filter.q)),
         number ? eq(orders.number, Number(number[1])) : undefined,
       ),
+    );
+  }
   return and(...where);
 }
 
@@ -46,8 +46,6 @@ export async function listOrders(
 ) {
   const page = filter.page ?? 1;
   const where = orderFilter(ctx, filter);
-    );
-  }
   const join = and(eq(customers.storeId, orders.storeId), eq(customers.id, orders.customerId));
   const rows = await ctx.tx
     .select({ order: orders, customerName: customers.name })
@@ -82,17 +80,37 @@ export async function getOrder(ctx: StoreContext, id: string) {
     .from(refunds)
     .where(and(eq(refunds.storeId, ctx.store.id), eq(refunds.orderId, id)))
     .orderBy(desc(refunds.createdAt));
-  const refundedQuantities = await quantitiesInRefunds(ctx, id);
+  const refundedQuantities = await quantitiesInRefunds(ctx, [id]);
   return {
     ...found,
     items: items.map((item) => ({ ...item, refundedQuantity: refundedQuantities.get(item.id) ?? 0 })),
     refunds: orderRefunds,
     refundableCents: found.order.paidCents - found.order.refundCommittedCents,
+    refundWindow: refundWindow(ctx, found.order),
   };
 }
 
+/** After the window closes, only managers and owners can request a refund. Null until the order is paid. */
+export function refundWindow(ctx: StoreContext, order: { paidAt: Date | null }) {
+  if (!order.paidAt) return null;
+  const endsAt = new Date(order.paidAt.getTime() + ctx.store.refundWindowDays * DAY);
+  return { days: ctx.store.refundWindowDays, endsAt, closed: Date.now() > endsAt.getTime() };
+}
+
+const countedRefund = inArray(refunds.status, ["requested", "processing", "succeeded"]);
+
+/** Shipping already covered by refunds that are open or done, by order. */
+export async function shippingInRefunds(ctx: StoreContext, orderIds: string[]) {
+  const rows = await ctx.tx
+    .select({ orderId: refunds.orderId, cents: sql<number>`sum(${refunds.shippingCents})::int` })
+    .from(refunds)
+    .where(and(eq(refunds.storeId, ctx.store.id), inArray(refunds.orderId, orderIds), countedRefund))
+    .groupBy(refunds.orderId);
+  return new Map(rows.map((row) => [row.orderId, row.cents]));
+}
+
 /** Item quantities already covered by refunds that are open or done. */
-export async function quantitiesInRefunds(ctx: StoreContext, orderId: string) {
+export async function quantitiesInRefunds(ctx: StoreContext, orderIds: string[]) {
   const rows = await ctx.tx
     .select({ itemId: refundItems.orderItemId, quantity: sql<number>`sum(${refundItems.quantity})::int` })
     .from(refundItems)
@@ -100,8 +118,8 @@ export async function quantitiesInRefunds(ctx: StoreContext, orderId: string) {
     .where(
       and(
         eq(refundItems.storeId, ctx.store.id),
-        eq(refundItems.orderId, orderId),
-        inArray(refunds.status, ["requested", "processing", "succeeded"]),
+        inArray(refundItems.orderId, orderIds),
+        countedRefund,
       ),
     )
     .groupBy(refundItems.orderItemId);
@@ -221,24 +239,6 @@ export async function changeOrderStatus(ctx: StoreContext, id: string, to: Order
   });
 }
 
-/** Numbers for the overview page. */
-export async function getOverview(ctx: StoreContext) {
-  const since = salesStart();
-  const [totals] = await ctx.tx
-    .select({
-      orders: sql<number>`count(*) filter (where ${orders.placedAt} >= ${since.toISOString()}::timestamptz)::int`,
-      netCents: sql<number>`coalesce(sum(${orders.paidCents} - ${orders.refundedCents}) filter (where ${orders.placedAt} >= ${since.toISOString()}::timestamptz), 0)::float8`,
-      toShip: sql<number>`count(*) filter (where ${orders.status} = 'paid')::int`,
-      unpaid: sql<number>`count(*) filter (where ${orders.status} = 'pending')::int`,
-    })
-    .from(orders)
-    .where(eq(orders.storeId, ctx.store.id));
-  const [open] = await ctx.tx
-    .select({ count: count(), cents: sql<number>`coalesce(sum(${refunds.amountCents}), 0)::float8` })
-    .from(refunds)
-    .where(and(eq(refunds.storeId, ctx.store.id), eq(refunds.status, "requested")));
-  return { ...totals, refundsWaiting: open.count, refundsWaitingCents: open.cents };
-}
 /** Sales are shown for this many days, today included. */
 export const SALES_DAYS = 30;
 
@@ -264,3 +264,21 @@ export async function dailySales(ctx: StoreContext) {
   });
 }
 
+/** Numbers for the overview page. */
+export async function getOverview(ctx: StoreContext) {
+  const since = salesStart();
+  const [totals] = await ctx.tx
+    .select({
+      orders: sql<number>`count(*) filter (where ${orders.placedAt} >= ${since.toISOString()}::timestamptz)::int`,
+      netCents: sql<number>`coalesce(sum(${orders.paidCents} - ${orders.refundedCents}) filter (where ${orders.placedAt} >= ${since.toISOString()}::timestamptz), 0)::float8`,
+      toShip: sql<number>`count(*) filter (where ${orders.status} = 'paid')::int`,
+      unpaid: sql<number>`count(*) filter (where ${orders.status} = 'pending')::int`,
+    })
+    .from(orders)
+    .where(eq(orders.storeId, ctx.store.id));
+  const [open] = await ctx.tx
+    .select({ count: count(), cents: sql<number>`coalesce(sum(${refunds.amountCents}), 0)::float8` })
+    .from(refunds)
+    .where(and(eq(refunds.storeId, ctx.store.id), eq(refunds.status, "requested")));
+  return { ...totals, refundsWaiting: open.count, refundsWaitingCents: open.cents };
+}
