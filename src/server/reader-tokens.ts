@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "./env";
 import { AppError } from "./errors";
 
-// Short-lived signed tokens (JWT, HS256) shared with the invoice reader (Part 4).
+// Short-lived signed tokens (JWT, HS256) shared with the support agent (Part 2) and the
+// invoice reader (Part 4), each with its own secret.
 // Each direction has its own issuer and audience, so one can't be used as the other.
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -11,10 +12,10 @@ const sign = (text: string, secret: string) => createHmac("sha256", secret).upda
 
 export type Entry = { store_id: string; store_name: string; sub: string; name: string; role: string };
 
-/** Lets one person into the reader. Works for a minute; the reader swaps it for its own session. */
-export function entryToken(entry: Entry, secret: string, now = Date.now()): string {
+/** Lets one person into another app. Works for a minute; that app swaps it for its own session. */
+export function entryToken(audience: "invoice-reader-entry" | "support-agent-entry", entry: Entry, secret: string, now = Date.now()): string {
   const iat = Math.floor(now / 1000);
-  const text = `${HEADER}.${encode({ ...entry, iss: "store-app", aud: "invoice-reader-entry", iat, exp: iat + 60 })}`;
+  const text = `${HEADER}.${encode({ ...entry, iss: "store-app", aud: audience, iat, exp: iat + 60 })}`;
   return `${text}.${sign(text, secret).toString("base64url")}`;
 }
 

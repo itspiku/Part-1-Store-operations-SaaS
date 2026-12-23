@@ -102,6 +102,6 @@ export const readerIsOn = (ctx: StoreContext) => Boolean(env().INVOICE_READER_UR
 export function readerAddress(ctx: StoreContext, invoiceId?: string): string {
   const { INVOICE_READER_URL: url, INVOICE_READER_SECRET: secret } = env();
   if (!readerIsOn(ctx) || !url || !secret) throw notFound("Invoice reader");
-  const token = entryToken({ store_id: ctx.store.id, store_name: ctx.store.name, sub: ctx.actor.id, name: ctx.actor.name, role: ctx.role }, secret);
+  const token = entryToken("invoice-reader-entry", { store_id: ctx.store.id, store_name: ctx.store.name, sub: ctx.actor.id, name: ctx.actor.name, role: ctx.role }, secret);
   return `${url.replace(/\/$/, "")}/#/enter/${token}${invoiceId ? `/${invoiceId}` : ""}`;
 }

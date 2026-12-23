@@ -25,6 +25,9 @@ const schema = z.object({
   // The invoice reader (Part 4) and the secret shared with it. Without them, its button is hidden.
   INVOICE_READER_URL: optional.pipe(z.url().optional()),
   INVOICE_READER_SECRET: optional.pipe(z.string().min(32).optional()),
+  // The support agent (Part 2) and the secret shared with it. Without them, its button is hidden.
+  SUPPORT_AGENT_URL: optional.pipe(z.url().optional()),
+  SUPPORT_AGENT_SECRET: optional.pipe(z.string().min(32).optional()),
   // Protects the daily demo reset endpoint.
   CRON_SECRET: optional,
 });
@@ -42,8 +45,10 @@ export function env() {
       throw new Error("STRIPE_SECRET_KEY must be a test key. This app never takes real payments.");
     }
     if (result.data.SMTP_URL && !result.data.MAIL_FROM) throw new Error("Set MAIL_FROM as well as SMTP_URL.");
-    if (Boolean(result.data.INVOICE_READER_URL) !== Boolean(result.data.INVOICE_READER_SECRET)) {
-      throw new Error("Set INVOICE_READER_URL and INVOICE_READER_SECRET together.");
+    for (const app of ["INVOICE_READER", "SUPPORT_AGENT"] as const) {
+      if (Boolean(result.data[`${app}_URL`]) !== Boolean(result.data[`${app}_SECRET`])) {
+        throw new Error(`Set ${app}_URL and ${app}_SECRET together.`);
+      }
     }
     cached = result.data;
   }
