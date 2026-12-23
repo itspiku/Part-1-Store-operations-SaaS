@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:isolation": "vitest run tests/integration/isolation",
     "test:e2e": "playwright test",
+    "build:ops": "node scripts/build-ops.mjs",
     "db:deploy": "tsx scripts/deploy-database.ts"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.95.0",
     "next": "16.5.3",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -32,10 +34,12 @@
     "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "embedded-postgres": "^17.10.0-beta.17",
+    "esbuild": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
