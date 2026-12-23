@@ -42,8 +42,19 @@ The daily demo reset in `vercel.json` starts on its own and uses `CRON_SECRET`.
 
 In GitHub, open Settings, Rules, and add a rule for `main` that requires the `checks`, `tests` and `browser` checks to pass.
 
+## 5. Email (optional)
+
+Turns on "Forgot your password?" and sends invitations by email. Any service that offers SMTP works. In Vercel, add both variables and deploy again:
+
+```
+SMTP_URL=smtps://USER:PASSWORD@HOST:465
+MAIL_FROM=Storeops <hello@your-domain>
+```
+
+Write special characters in the user name or password as `%` codes, such as `%40` for `@`. Then ask for a reset link for your own account to check that it arrives.
+
 ## Good to know
 
 - Neon's free database sleeps when idle, so the first visit after a quiet spell is slower.
 - Check Vercel's terms before using its free plan for paying clients.
-- Login rate limits rely on the visitor's address in `x-forwarded-for`. Vercel sets it; when moving to AWS in Part 5, make sure the load balancer overwrites it.
+- Login rate limits rely on the visitor's address in `x-forwarded-for`. Vercel sets it. Behind other proxies, set `CLIENT_IP_HEADER` to a header that the outermost proxy overwrites. On AWS, [Part 5](https://github.com/itspiku/Part-5-Production-cloud-setup) does this.
