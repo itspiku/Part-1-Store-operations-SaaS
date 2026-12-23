@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { FormState } from "@/lib/form-state";
 import { email, json, money, nothing, optionalText, refreshStore, runAction, text } from "@/server/action";
 import { AppError } from "@/server/errors";
+import { sendInvitation } from "@/server/mail";
 import { openPortal, startCheckout } from "@/server/services/billing";
 import { createCustomer, updateCustomer, updateCustomerNotes } from "@/server/services/customers";
 import { changeOrderStatus, createOrder } from "@/server/services/orders";
@@ -139,10 +140,18 @@ export async function rejectRefundAction(slug: string, id: string, _: FormState,
 export async function inviteStaffAction(slug: string, _: FormState, formData: FormData): Promise<FormState & { link?: string }> {
   let link: string | undefined;
   const state = await runAction(formData, z.object({ email, role: z.enum(["manager", "support"]) }), async (input) => {
-    const { token } = await withStore(slug, "staff:manage", (ctx) => inviteStaff(ctx, input));
-    link = `${env().APP_URL}/invite/${token}`;
+    const invitation = await withStore(slug, "staff:manage", async (ctx) => ({
+      token: (await inviteStaff(ctx, input)).token,
+      storeName: ctx.store.name,
+      invitedByName: ctx.actor.name,
+    }));
+    link = `${env().APP_URL}/invite/${invitation.token}`;
+    // After the invitation is saved, so a slow mail server holds no locks.
+    const email = await sendInvitation({ to: input.email, role: input.role, link, ...invitation });
     refreshStore(slug);
   });
+    if (email === "sent") return { ok: `Invitation emailed to ${input.email}.` };
+    if (email === "failed") return { error: "The invitation is ready, but the email couldn't be sent. Send the link below yourself." };
   return { ...state, link };
 }
 
