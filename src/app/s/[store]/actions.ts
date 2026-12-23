@@ -8,6 +8,7 @@ import type { FormState } from "@/lib/form-state";
 import { email, json, money, nothing, optionalText, refreshStore, runAction, text } from "@/server/action";
 import { AppError } from "@/server/errors";
 import { sendInvitation } from "@/server/mail";
+import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
 import { openPortal, startCheckout } from "@/server/services/billing";
 import { createCustomer, updateCustomer, updateCustomerNotes } from "@/server/services/customers";
 import { changeOrderStatus, createOrder } from "@/server/services/orders";
@@ -149,9 +150,9 @@ export async function inviteStaffAction(slug: string, _: FormState, formData: Fo
     // After the invitation is saved, so a slow mail server holds no locks.
     const email = await sendInvitation({ to: input.email, role: input.role, link, ...invitation });
     refreshStore(slug);
-  });
     if (email === "sent") return { ok: `Invitation emailed to ${input.email}.` };
     if (email === "failed") return { error: "The invitation is ready, but the email couldn't be sent. Send the link below yourself." };
+  });
   return { ...state, link };
 }
 
@@ -173,6 +174,25 @@ export async function changeRoleAction(slug: string, id: string, _: FormState, f
 export async function removeMemberAction(slug: string, id: string, _: FormState, formData: FormData): Promise<FormState> {
   return runAction(formData, nothing, async () => {
     await withStore(slug, "staff:manage", (ctx) => removeMember(ctx, recordId(id)));
+    refreshStore(slug);
+  });
+}
+
+// ---- API keys ----
+
+export async function createApiKeyAction(slug: string, _: FormState, formData: FormData): Promise<FormState & { key?: string }> {
+  let key: string | undefined;
+  const schema = z.object({ name: text("A name", 60), canRecordRefunds: z.literal("on").optional().transform((value) => value === "on") });
+  const state = await runAction(formData, schema, async (input) => {
+    ({ key } = await withStore(slug, "api:manage", (ctx) => createApiKey(ctx, input)));
+    refreshStore(slug);
+  });
+  return { ...state, key };
+}
+
+export async function revokeApiKeyAction(slug: string, id: string, _: FormState, formData: FormData): Promise<FormState> {
+  return runAction(formData, nothing, async () => {
+    await withStore(slug, "api:manage", (ctx) => revokeApiKey(ctx, recordId(id)));
     refreshStore(slug);
   });
 }
