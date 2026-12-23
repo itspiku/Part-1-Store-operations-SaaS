@@ -1,4 +1,4 @@
-export type AppErrorCode = "not_found" | "forbidden" | "invalid" | "conflict" | "limit" | "demo";
+export type AppErrorCode = "unauthorized" | "not_found" | "forbidden" | "invalid" | "conflict" | "limit" | "demo";
 
 /** An expected failure. The message is written for the person using the app. */
 export class AppError extends Error {
