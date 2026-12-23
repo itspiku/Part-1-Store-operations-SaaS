@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import { and, asc, count, desc, eq, gt, isNull, ne } from "drizzle-orm";
 import { manageableRoles, type Role } from "@/lib/permissions";
 import { planForStatus, plans } from "@/lib/plans";
@@ -6,11 +5,13 @@ import { tenantDb, type Tx } from "../db/client";
 import { invitations, members, stores } from "../db/schema";
 import { AppError, notFound } from "../errors";
 import { blockInDemo, setLocal, type StoreContext } from "../store-context";
+import { hashToken, newToken } from "../tokens";
 import { audit } from "./audit";
 import { getSubscription, lockStore, type SignedInUser } from "./stores";
 
 const INVITE_DAYS = 7;
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+/** Invitations are emailed to any address given, so a store can't send them without end. */
+const INVITES_PER_DAY = 20;
 
 const openInvitation = () =>
   and(isNull(invitations.acceptedAt), isNull(invitations.revokedAt), gt(invitations.expiresAt, new Date()));
@@ -51,6 +52,13 @@ export async function inviteStaff(ctx: StoreContext, input: { email: string; rol
   if (staff.length + others.length >= limit) {
     throw new AppError("limit", `The ${planName} plan includes ${limit} staff, counting open invitations.`);
   }
+  const [{ recent }] = await ctx.tx
+    .select({ recent: count() })
+    .from(invitations)
+    .where(and(eq(invitations.storeId, ctx.store.id), gt(invitations.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000))));
+  if (recent >= INVITES_PER_DAY) {
+    throw new AppError("limit", `A store can create ${INVITES_PER_DAY} invitations a day. Try again tomorrow.`);
+  }
   await ctx.tx
     .update(invitations)
     .set({ revokedAt: new Date() })
@@ -63,7 +71,7 @@ export async function inviteStaff(ctx: StoreContext, input: { email: string; rol
       ),
     );
 
-  const token = randomBytes(32).toString("base64url");
+  const token = newToken();
   const [invitation] = await ctx.tx
     .insert(invitations)
     .values({
