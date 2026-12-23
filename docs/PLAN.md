@@ -6,6 +6,8 @@ Changed while building:
 
 - **Staff and invitations are the app's own tables**, not Better Auth's organization plugin. That puts them under row-level security and the audit log. Better Auth handles login only.
 - **Components are written by hand** instead of using shadcn/ui, which kept the dependencies few.
+- **There is a small API after all**, with keys that work in one store only. Parts 2 and 4 need a way to connect. See [API.md](API.md).
+- **The overview has a sales chart**, and orders and customers can be downloaded as CSV.
 - **Refunds have no separate "approved" step.** Approving moves straight to "processing".
 
 ## Goal

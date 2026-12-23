@@ -19,11 +19,14 @@ Open http://localhost:3000 and enter the demo as an owner, manager or support pe
 |---|---|
 | Stores | One account can work in several stores, with a different role in each |
 | Roles | Owner, manager and support. Support can request refunds but not approve them |
-| Orders and customers | Search, filters, status steps, notes, history |
+| Overview | Sales by day for the last 30 days, and what needs doing |
+| Orders and customers | Search, filters, status steps, notes, history, CSV download |
 | Refunds | Full or partial, by item. Requested, then approved or rejected |
-| Staff | Invitation links that work once and expire after 7 days |
+| Supplier invoices | Approved in the [invoice reader](https://github.com/itspiku/Part-4-Supplier-invoice-reader) (Part 4), then kept here |
+| Staff | Invitations by link or email that work once and expire after 7 days |
 | Billing | Free and Pro plans through Stripe's test mode |
 | Activity | Who changed what, with the value before and after |
+| [API](docs/API.md) | Keys that let another program read one store's orders and record refunds |
 
 Refunds are simulated. Orders are entered by hand, so there is no real payment to send back.
 
@@ -34,11 +37,13 @@ flowchart LR
   B[Browser] --> A["Page or action<br/>/s/my-store/…"]
   A --> W["withStore<br/>signed in? member? allowed?"]
   W -->|"transaction with<br/>app.store_id set"| T[("PostgreSQL as app_tenant<br/>row-level security")]
+  P["Another program<br/>with an API key"] --> K["runWithApiKey<br/>valid key? right store?"]
+  K -->|"same transaction"| T
   L[Login] --> S[("PostgreSQL as app_system<br/>login and billing only")]
   H[Stripe webhook] --> S
 ```
 
-1. **The app checks.** All store data goes through `withStore` in [`src/server/session.ts`](src/server/session.ts), which verifies the session, membership and role each time. A lint rule stops pages from importing the database directly.
+1. **The app checks.** In the browser, all store data goes through `withStore` in [`src/server/session.ts`](src/server/session.ts), which verifies the session, membership and role each time. A lint rule stops pages from importing the database directly.
 2. **The database checks again.** The app signs in as `app_tenant`, a role that can't bypass row-level security. Each transaction names one store, and policies in [`0003_isolation.sql`](db/migrations/0003_isolation.sql) hide everything else. With no store named, every table looks empty.
 3. **Links can't cross.** Foreign keys include the store, because PostgreSQL checks them without applying row-level security.
 4. **Passwords are out of reach.** `app_tenant` has no access to login tables.
@@ -85,13 +90,14 @@ GitHub Actions runs all of them on every pull request.
 |---|---|
 | `db/migrations` | Tables, policies and grants, as plain SQL. The source of truth |
 | `src/server/store-context.ts` | The one way into store data |
-| `src/server/services` | Business rules. No web code, so Part 2's agent can use the same functions |
-| `src/app` | Pages and server actions |
+| `src/server/services` | Business rules, shared by the pages and the API |
+| `src/app` | Pages, server actions and the API |
 | `tests` | Unit, database and browser tests |
 
 ## Known limits
 
-- Email addresses aren't verified and there is no "forgot password", because no email service is connected. Invitation links are copied and sent by hand.
+- Email addresses aren't verified.
+- Without an email service ([setup](docs/DEPLOY.md#5-email-optional)), passwords can't be reset and invitation links are sent by hand. In development, reset emails are printed in the terminal.
 - Everyone in the demo shares the same two stores until the daily reset.
 
-More: [deploying](docs/DEPLOY.md), [billing](docs/BILLING.md), [the original plan](docs/PLAN.md).
+More: [deploying](docs/DEPLOY.md), [store API](docs/API.md), [billing](docs/BILLING.md), [the original plan](docs/PLAN.md).
