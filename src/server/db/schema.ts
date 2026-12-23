@@ -182,6 +182,7 @@ export const refunds = pgTable("refunds", {
   status: refundStatus("status").notNull().default("requested"),
   reason: text("reason").notNull(),
   idempotencyKey: text("idempotency_key").notNull(),
+  shippingCents: integer("shipping_cents").notNull().default(0),
   requestedBy: text("requested_by").notNull(),
   requestedByName: text("requested_by_name").notNull(),
   requestedByType: actorType("requested_by_type").notNull().default("user"),
