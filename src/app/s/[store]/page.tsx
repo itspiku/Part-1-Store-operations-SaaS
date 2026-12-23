@@ -2,17 +2,19 @@ import Link from "next/link";
 import { OrderStatus } from "@/components/status";
 import { ButtonLink, Empty, PageHeader, Panel, Table, Td, Th } from "@/components/ui";
 import { LocalTime } from "@/components/local-time";
+import { SalesChart } from "@/components/sales-chart";
 import { formatMoney } from "@/lib/money";
 import { can } from "@/lib/permissions";
-import { getOverview, listOrders } from "@/server/services/orders";
+import { dailySales, getOverview, listOrders, SALES_DAYS } from "@/server/services/orders";
 import { loadInStore } from "@/server/session";
 
 export default async function OverviewPage({ params }: PageProps<"/s/[store]">) {
   const { store: slug } = await params;
-  const { store, role, overview, recent } = await loadInStore(slug, "order:read", async (ctx) => ({
+  const { store, role, overview, sales, recent } = await loadInStore(slug, "order:read", async (ctx) => ({
     store: ctx.store,
     role: ctx.role,
     overview: await getOverview(ctx),
+    sales: await dailySales(ctx),
     recent: (await listOrders(ctx, {})).rows.slice(0, 8),
   }));
   const base = `/s/${slug}`;
@@ -26,11 +28,14 @@ export default async function OverviewPage({ params }: PageProps<"/s/[store]">) 
     <>
       <PageHeader
         title={store.name}
-        description={`${overview.orders} orders and ${formatMoney(overview.netCents, store.currency)} after refunds in the last 30 days.`}
+        description={`${overview.orders} orders and ${formatMoney(overview.netCents, store.currency)} after refunds in the last ${SALES_DAYS} days.`}
       >
         {can(role, "order:write") && <ButtonLink href={`${base}/orders/new`}>New order</ButtonLink>}
       </PageHeader>
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
+      {overview.netCents > 0 && (
+        <Panel title="Sales by day, after refunds" className="mb-6"><SalesChart days={sales} currency={store.currency} /></Panel>
+      )}
+      <div className="grid items-start gap-6 xl:grid-cols-[1fr_20rem]">
         <Panel title="Latest orders" action={<Link href={`${base}/orders`} className="text-sm text-accent underline underline-offset-4">All orders</Link>} className="min-w-0">
           {recent.length === 0 ? (
             <Empty title="No orders yet">New orders will show up here.</Empty>

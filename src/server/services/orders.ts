@@ -21,6 +21,7 @@ export const nextStatuses: Record<OrderStatus, OrderStatus[]> = {
 const MAX_TOTAL_CENTS = 100_000_000;
 
 export async function listOrders(
+const DAY = 24 * 60 * 60 * 1000;
   ctx: StoreContext,
   filter: { q?: string; status?: OrderStatus; page?: number },
 ) {
@@ -212,7 +213,7 @@ export async function changeOrderStatus(ctx: StoreContext, id: string, to: Order
 
 /** Numbers for the overview page. */
 export async function getOverview(ctx: StoreContext) {
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const since = salesStart();
   const [totals] = await ctx.tx
     .select({
       orders: sql<number>`count(*) filter (where ${orders.placedAt} >= ${since.toISOString()}::timestamptz)::int`,
@@ -228,3 +229,28 @@ export async function getOverview(ctx: StoreContext) {
     .where(and(eq(refunds.storeId, ctx.store.id), eq(refunds.status, "requested")));
   return { ...totals, refundsWaiting: open.count, refundsWaitingCents: open.cents };
 }
+/** Sales are shown for this many days, today included. */
+export const SALES_DAYS = 30;
+
+const salesStart = (now = new Date()) =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (SALES_DAYS - 1)));
+
+/** Orders and money by the day the order was placed, in UTC. Quiet days are included as zero. */
+export async function dailySales(ctx: StoreContext) {
+  const start = salesStart();
+  const day = sql<string>`to_char(${orders.placedAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+  const rows = await ctx.tx
+    .select({
+      day,
+      orders: sql<number>`count(*)::int`,
+      netCents: sql<number>`sum(${orders.paidCents} - ${orders.refundedCents})::float8`,
+    })
+    .from(orders)
+    .where(and(eq(orders.storeId, ctx.store.id), gte(orders.placedAt, start)))
+    .groupBy(sql`1`);
+  return Array.from({ length: SALES_DAYS }, (_, i) => {
+    const key = new Date(start.getTime() + i * DAY).toISOString().slice(0, 10);
+    return rows.find((row) => row.day === key) ?? { day: key, orders: 0, netCents: 0 };
+  });
+}
+
