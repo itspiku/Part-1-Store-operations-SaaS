@@ -4,11 +4,12 @@ import { Filters } from "@/components/filters";
 import { LocalTime } from "@/components/local-time";
 import { RefundDecision } from "@/components/refund-decision";
 import { RefundStatus, refundStatusLabel } from "@/components/status";
-import { Empty, PageHeader, Pagination, Panel } from "@/components/ui";
+import { buttonClass, Empty, PageHeader, Pagination, Panel } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { choiceParam, pageParam } from "@/lib/params";
 import { can } from "@/lib/permissions";
 import { listRefunds } from "@/server/services/refunds";
+import { chatsAreOn } from "@/server/services/support-chats";
 import { loadInStore } from "@/server/session";
 
 export const metadata: Metadata = { title: "Refunds" };
@@ -18,13 +19,19 @@ export default async function RefundsPage({ params, searchParams }: PageProps<"/
   const { store: slug } = await params;
   const query = await searchParams;
   const status = choiceParam(query.status, statuses);
-  const { list, role } = await loadInStore(slug, "refund:read", async (ctx) => ({
+  const { list, role, chatsOn } = await loadInStore(slug, "refund:read", async (ctx) => ({
     role: ctx.role,
+    chatsOn: chatsAreOn(ctx),
     list: await listRefunds(ctx, { status, page: pageParam(query.page) }),
   }));
   return (
     <>
-      <PageHeader title="Refunds" description="To request one, open the order it belongs to." />
+      <PageHeader title="Refunds" description="To request one, open the order it belongs to.">
+        {chatsOn && (
+          // Not a Link: Next.js would open it ahead of time.
+          <a href={`/s/${slug}/support-chats/open`} className={buttonClass("secondary")}>Open support chats</a>
+        )}
+      </PageHeader>
       <Panel>
         <Filters select={{ name: "status", label: "Any status", value: status, options: statuses.map((s) => [s, refundStatusLabel(s)]) }} />
         {list.rows.length === 0 ? (
