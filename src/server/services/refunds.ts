@@ -4,6 +4,8 @@
 //       |                      |
 //       +--reject--> rejected  +--------> failed
 //
+// A refund paid by another service is recorded as "succeeded" straight away.
+//
 // The amount is reserved on the order (refund_committed_cents) when requested
 // and released if rejected or failed. Every step locks the order row first, so
 // steps on one order happen one at a time.
@@ -76,28 +78,7 @@ export async function requestRefund(ctx: StoreContext, input: RefundRequest) {
     );
   }
 
-  const available = order.paidCents - order.refundCommittedCents;
-  if (input.amountCents <= 0) throw new AppError("invalid", "Enter an amount above zero.");
-  if (input.amountCents > available) {
-    throw new AppError("invalid", `Only ${formatMoney(available, order.currency)} is left to refund on this order.`);
-  }
-
-  if (new Set(input.items.map((item) => item.orderItemId)).size !== input.items.length) {
-    throw new AppError("invalid", "The same item is listed twice.");
-  }
-  if (input.items.length > 0) {
-    const ordered = await ctx.tx
-      .select()
-      .from(orderItems)
-      .where(and(eq(orderItems.storeId, ctx.store.id), eq(orderItems.orderId, order.id)));
-    const alreadyRefunded = await quantitiesInRefunds(ctx, [order.id]);
-    for (const { orderItemId, quantity } of input.items) {
-      const item = ordered.find((row) => row.id === orderItemId);
-      if (!item) throw notFound("Order item");
-      const left = item.quantity - (alreadyRefunded.get(item.id) ?? 0);
-      if (quantity > left) throw new AppError("invalid", `Only ${left} of "${item.name}" can still be refunded.`);
-    }
-  }
+  await requireRefundable(ctx, order, input);
 
   const [refund] = await ctx.tx
     .insert(refunds)
@@ -124,6 +105,121 @@ export async function requestRefund(ctx: StoreContext, input: RefundRequest) {
     after: { amountCents: input.amountCents, reason: input.reason },
   });
   return refund;
+}
+
+const unpaid = () => new AppError("conflict", "This order hasn't been paid, so there is nothing to refund.");
+
+/** Neither the money nor the items can be refunded twice. The order row must be locked. */
+async function requireRefundable(ctx: StoreContext, order: Order, input: Pick<RefundRequest, "amountCents" | "items">) {
+  const available = order.paidCents - order.refundCommittedCents;
+  if (input.amountCents <= 0) throw new AppError("invalid", "Enter an amount above zero.");
+  if (input.amountCents > available) {
+    throw new AppError("invalid", `Only ${formatMoney(available, order.currency)} is left to refund on this order.`);
+  }
+
+  if (new Set(input.items.map((item) => item.orderItemId)).size !== input.items.length) {
+    throw new AppError("invalid", "The same item is listed twice.");
+  }
+  if (input.items.length > 0) {
+    const ordered = await ctx.tx
+      .select()
+      .from(orderItems)
+      .where(and(eq(orderItems.storeId, ctx.store.id), eq(orderItems.orderId, order.id)));
+    const alreadyRefunded = await quantitiesInRefunds(ctx, [order.id]);
+    for (const { orderItemId, quantity } of input.items) {
+      const item = ordered.find((row) => row.id === orderItemId);
+      if (!item) throw notFound("Order item");
+      const left = item.quantity - (alreadyRefunded.get(item.id) ?? 0);
+      if (quantity > left) throw new AppError("invalid", `Only ${left} of "${item.name}" can still be refunded.`);
+    }
+  }
+}
+
+/**
+ * Notes a refund that another service has already approved and paid, such as the
+ * support agent. Sends no money. Safe to repeat: each externalId counts once.
+ */
+export async function recordRefund(
+  ctx: StoreContext,
+  input: Pick<RefundRequest, "orderId" | "amountCents" | "items"> & { externalId: string; providerRef: string; shippingCents: number },
+) {
+  const order = await lockOrder(ctx, input.orderId);
+  const idempotencyKey = `api:${input.externalId}`;
+  const [existing] = await ctx.tx
+    .select()
+    .from(refunds)
+    .where(and(eq(refunds.storeId, ctx.store.id), eq(refunds.idempotencyKey, idempotencyKey)));
+  if (existing) {
+    if (existing.orderId === order.id && existing.amountCents === input.amountCents) return { recorded: false };
+    throw new AppError("conflict", "This refund id was already used for a different refund.");
+  }
+  if (!order.paidAt) throw unpaid();
+  await requireRefundable(ctx, order, input);
+  const shippingLeft = order.shippingCents - ((await shippingInRefunds(ctx, [order.id])).get(order.id) ?? 0);
+  if (input.shippingCents > Math.min(shippingLeft, input.amountCents)) {
+    throw new AppError("invalid", `Only ${formatMoney(shippingLeft, order.currency)} of shipping is left to refund, within the refund's total.`);
+  }
+
+  const [refund] = await ctx.tx
+    .insert(refunds)
+    .values({
+      storeId: ctx.store.id,
+      orderId: order.id,
+      amountCents: input.amountCents,
+      shippingCents: input.shippingCents,
+      status: "succeeded",
+      reason: `Approved and paid in ${ctx.actor.name}`,
+      idempotencyKey,
+      requestedBy: ctx.actor.id,
+      requestedByName: ctx.actor.name,
+      requestedByType: ctx.actor.type,
+      providerRef: input.providerRef,
+      completedAt: new Date(),
+    })
+    .returning({ id: refunds.id });
+  await ctx.tx.insert(refundItems).values(
+    input.items.map((item) => ({ storeId: ctx.store.id, refundId: refund.id, orderId: order.id, ...item })),
+  );
+  await ctx.tx
+    .update(orders)
+    .set({
+      refundCommittedCents: order.refundCommittedCents + input.amountCents,
+      refundedCents: order.refundedCents + input.amountCents,
+    })
+    .where(and(eq(orders.storeId, ctx.store.id), eq(orders.id, order.id)));
+  await audit(ctx, {
+    action: "refund.recorded",
+    entity: refundEntity(refund.id, order.number),
+    after: { status: "succeeded", amountCents: input.amountCents, reference: input.providerRef },
+  });
+  return { recorded: true };
+}
+
+/** For a recorded refund whose payment failed after all. Safe to repeat. */
+export async function reverseRecordedRefund(ctx: StoreContext, orderId: string, externalId: string) {
+  const [found] = await ctx.tx
+    .select({ id: refunds.id })
+    .from(refunds)
+    .where(and(eq(refunds.storeId, ctx.store.id), eq(refunds.orderId, orderId), eq(refunds.idempotencyKey, `api:${externalId}`)));
+  if (!found) throw notFound("Refund");
+  const { refund, order } = await lockRefund(ctx, found.id);
+  if (refund.status === "failed") return { reversed: true };
+  requireStatus(refund.status, "succeeded");
+  await updateRefund(ctx, refund.id, { status: "failed", failureReason: "The payment failed after it was recorded." });
+  await ctx.tx
+    .update(orders)
+    .set({
+      refundCommittedCents: order.refundCommittedCents - refund.amountCents,
+      refundedCents: order.refundedCents - refund.amountCents,
+    })
+    .where(and(eq(orders.storeId, ctx.store.id), eq(orders.id, order.id)));
+  await audit(ctx, {
+    action: "refund.reversed",
+    entity: refundEntity(refund.id, order.number),
+    before: { status: "succeeded" },
+    after: { status: "failed", amountCents: refund.amountCents },
+  });
+  return { reversed: true };
 }
 
 export async function rejectRefund(ctx: StoreContext, id: string, note: string) {

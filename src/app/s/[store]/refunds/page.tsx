@@ -42,9 +42,10 @@ export default async function RefundsPage({ params, searchParams }: PageProps<"/
                 </div>
                 <p className="mt-2">{refund.reason}</p>
                 <p className="mt-1 text-sm text-muted">
-                  Requested by {refund.requestedByName}, <LocalTime value={refund.createdAt} />
+                  {refund.requestedByType === "agent" ? "Recorded" : "Requested"} by {refund.requestedByName}, <LocalTime value={refund.createdAt} />
                   {refund.decidedByName && <> · {refund.status === "rejected" ? "Rejected" : "Approved"} by {refund.decidedByName}</>}
                 </p>
+                {refund.failureReason && <p className="mt-1 text-sm text-bad">{refund.failureReason}</p>}
                 {can(role, "refund:decide") && <RefundDecision slug={slug} id={refund.id} status={refund.status} />}
               </li>
             ))}
