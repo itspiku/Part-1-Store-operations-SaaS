@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, startTransition, useActionState, useContext, useId, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { createContext, startTransition, useActionState, useContext, useId, useSyncExternalStore, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/cn";
 import type { FormAction, FormState } from "@/lib/form-state";
@@ -36,11 +36,18 @@ export function ActionForm({ action, children, className, confirm }: { action: F
 
 const PendingContext = createContext(false);
 
-export function SubmitButton({ children, variant, className, pendingLabel, ...props }: ComponentProps<"button"> & { variant?: ButtonVariant; pendingLabel?: string }) {
+const never = () => () => {};
+
+/**
+ * Off until the page has loaded. Before that, the browser would send the form
+ * itself and put what was typed, even a password, in the address.
+ */
+export function SubmitButton({ children, variant, className, pendingLabel, pending: waiting, ...props }: ComponentProps<"button"> & { variant?: ButtonVariant; pendingLabel?: string; pending?: boolean }) {
+  const ready = useSyncExternalStore(never, () => true, () => false);
   const status = useFormStatus();
-  const pending = useContext(PendingContext) || status.pending;
+  const pending = useContext(PendingContext) || status.pending || waiting;
   return (
-    <button type="submit" disabled={pending} className={buttonClass(variant, className)} {...props}>
+    <button type="submit" disabled={pending || !ready} className={buttonClass(variant, cn(!ready && "disabled:opacity-100", className))} {...props}>
       {pending ? (pendingLabel ?? "Saving…") : children}
     </button>
   );
