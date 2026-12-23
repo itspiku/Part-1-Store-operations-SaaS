@@ -1,6 +1,6 @@
 "use client";
 
-import { CreditCard, History, House, Package, RotateCcw, Settings, UserCog, Users } from "lucide-react";
+import { CreditCard, History, House, Package, ReceiptText, RotateCcw, Settings, UserCog, Users } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -11,6 +11,7 @@ const links: { path: string; label: string; icon: typeof House; needs: Permissio
   { path: "", label: "Overview", icon: House, needs: "order:read" },
   { path: "/orders", label: "Orders", icon: Package, needs: "order:read" },
   { path: "/refunds", label: "Refunds", icon: RotateCcw, needs: "refund:read" },
+  { path: "/supplier-invoices", label: "Supplier invoices", icon: ReceiptText, needs: "invoice:read" },
   { path: "/customers", label: "Customers", icon: Users, needs: "customer:read" },
   { path: "/staff", label: "Staff", icon: UserCog, needs: "staff:manage" },
   { path: "/activity", label: "Activity", icon: History, needs: "audit:read" },
