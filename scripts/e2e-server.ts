@@ -23,6 +23,9 @@ Object.assign(process.env, {
   STRIPE_SECRET_KEY: "sk_test_e2e",
   STRIPE_WEBHOOK_SECRET: "whsec_e2e",
   STRIPE_PRO_PRICE_ID: "price_e2e",
+  // The real invoice reader can be connected by setting both; the tests only look at the link.
+  INVOICE_READER_URL: process.env.INVOICE_READER_URL ?? "http://localhost:9",
+  INVOICE_READER_SECRET: process.env.INVOICE_READER_SECRET ?? "e2e-reader-e2e-reader-e2e-reader-e2e",
 });
 
 await postgres.ensureDatabase("e2e");

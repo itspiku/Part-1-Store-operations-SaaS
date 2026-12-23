@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { createOrder, enterDemo, newVisitor, ownerWithStore, signUp } from "./helpers";
+import { createOrder, enterDemo, newVisitor, ownerWithStore, PASSWORD, signUp } from "./helpers";
 
 test("staff join by invitation, support requests a refund, the owner approves it", async ({ browser }) => {
   const owner = await ownerWithStore(browser, "Juniper Shop");
@@ -54,9 +54,9 @@ test("each demo role opens and sees only what it should", async ({ browser }) =>
   const [owner, manager, support] = await Promise.all([1, 2, 3].map(() => newVisitor(browser)));
   await Promise.all([enterDemo(owner, "owner"), enterDemo(manager, "manager"), enterDemo(support, "support")]);
   const links = (page: typeof owner) => page.getByRole("navigation", { name: "Store" }).getByRole("link");
-  await expect(links(owner)).toHaveCount(8);
-  await expect(links(manager)).toHaveCount(6);
-  await expect(links(support)).toHaveCount(4);
+  await expect(links(owner)).toHaveCount(9);
+  await expect(links(manager)).toHaveCount(7);
+  await expect(links(support)).toHaveCount(5);
 
   await owner.getByRole("combobox", { name: "Store" }).selectOption({ label: "Harbor Books" });
   await expect(owner.getByRole("heading", { name: "Harbor Books", level: 1 })).toBeVisible();
@@ -67,6 +67,23 @@ test("each demo role opens and sees only what it should", async ({ browser }) =>
   await owner.getByLabel("Store name").fill("Defaced");
   await owner.getByRole("button", { name: "Save settings" }).click();
   await expect(owner.getByRole("alert").filter({ hasText: "turned off in the shared demo" })).toBeVisible();
+});
+
+test("a form sent before the page has loaded doesn't put the password in the address", async ({ page }) => {
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/_next/static/**/*.js", async (route) => { await loaded; await route.continue(); });
+  await page.goto("/sign-in", { waitUntil: "commit" });
+  await page.getByLabel("Email").fill("early@example.test");
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel("Password").press("Enter");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeDisabled();
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  release();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in$/);
 });
 
 test("search, filters and pages work together", async ({ browser }) => {
