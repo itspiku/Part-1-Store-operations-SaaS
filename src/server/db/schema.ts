@@ -4,8 +4,10 @@ import {
   bigint,
   boolean,
   char,
+  date,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgSchema,
   pgTable,
@@ -13,6 +15,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { SupplierInvoiceDetails } from "../services/supplier-invoices";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -179,10 +182,10 @@ export const refunds = pgTable("refunds", {
   storeId: storeId(),
   orderId: uuid("order_id").notNull(),
   amountCents: integer("amount_cents").notNull(),
+  shippingCents: integer("shipping_cents").notNull().default(0),
   status: refundStatus("status").notNull().default("requested"),
   reason: text("reason").notNull(),
   idempotencyKey: text("idempotency_key").notNull(),
-  shippingCents: integer("shipping_cents").notNull().default(0),
   requestedBy: text("requested_by").notNull(),
   requestedByName: text("requested_by_name").notNull(),
   requestedByType: actorType("requested_by_type").notNull().default("user"),
@@ -203,6 +206,37 @@ export const refundItems = pgTable("refund_items", {
   orderId: uuid("order_id").notNull(),
   orderItemId: uuid("order_item_id").notNull(),
   quantity: integer("quantity").notNull(),
+});
+
+export const apiKeys = pgTable("api_keys", {
+  id: id(),
+  storeId: storeId(),
+  name: text("name").notNull(),
+  keyHash: text("key_hash").notNull(),
+  keyHint: text("key_hint").notNull(),
+  canRecordRefunds: boolean("can_record_refunds").notNull().default(false),
+  createdBy: text("created_by").notNull(),
+  createdByName: text("created_by_name").notNull(),
+  lastUsedAt: at("last_used_at"),
+  revokedAt: at("revoked_at"),
+  createdAt: at("created_at").notNull().defaultNow(),
+});
+
+export const supplierInvoices = pgTable("supplier_invoices", {
+  storeId: storeId(),
+  id: uuid("id").notNull(),
+  type: text("type", { enum: ["invoice", "credit_note"] }).notNull(),
+  supplierName: text("supplier_name").notNull(),
+  supplierTaxId: text("supplier_tax_id"),
+  number: text("number").notNull(),
+  issued: date("issued").notNull(),
+  due: date("due"),
+  currency: char("currency", { length: 3 }).notNull(),
+  total: numeric("total").notNull(),
+  details: jsonb("details").$type<SupplierInvoiceDetails>().notNull(),
+  approvedBy: text("approved_by").notNull(),
+  approvedAt: at("approved_at").notNull(),
+  createdAt: at("created_at").notNull().defaultNow(),
 });
 
 export const auditLog = pgTable("audit_log", {

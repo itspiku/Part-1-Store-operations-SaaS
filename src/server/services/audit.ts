@@ -4,7 +4,7 @@ import type { Actor, StoreContext } from "../store-context";
 
 export type AuditEntry = {
   action: string;
-  entity: { type: "order" | "customer" | "refund" | "member" | "invitation" | "store" | "subscription"; id: string; label: string };
+  entity: { type: "order" | "customer" | "refund" | "member" | "invitation" | "store" | "subscription" | "api_key" | "supplier_invoice"; id: string; label: string };
   before?: Record<string, unknown>;
   after?: Record<string, unknown>;
 };
