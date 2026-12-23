@@ -6,6 +6,7 @@ const grants = {
   "customer:read": ["owner", "manager", "support"],
   "customer:write": ["owner", "manager"],
   "customer:note": ["owner", "manager", "support"],
+  "invoice:read": ["owner", "manager", "support"],
   "refund:read": ["owner", "manager", "support"],
   "refund:request": ["owner", "manager", "support"],
   "refund:decide": ["owner", "manager"],
@@ -13,7 +14,6 @@ const grants = {
   "refund:late": ["owner", "manager"],
   "audit:read": ["owner", "manager"],
   "staff:manage": ["owner", "manager"],
-  "store:manage": ["owner"],
   // Download every order or customer at once.
   "data:export": ["owner", "manager"],
   "store:manage": ["owner"],

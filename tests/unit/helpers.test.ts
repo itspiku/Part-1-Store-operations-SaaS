@@ -16,9 +16,9 @@ test("money survives a round trip for every cent", () => {
 
 test("support has only the permissions meant for it", () => {
   expect(permissions.filter((p) => can("support", p)).sort()).toEqual(
-    ["customer:note", "customer:read", "order:read", "refund:read", "refund:request"],
+    ["customer:note", "customer:read", "invoice:read", "order:read", "refund:read", "refund:request"],
   );
-  expect(permissions.filter((p) => !can("manager", p)).sort()).toEqual(["billing:manage", "store:manage"]);
+  expect(permissions.filter((p) => !can("manager", p)).sort()).toEqual(["api:manage", "billing:manage", "store:manage"]);
   expect(permissions.every((p) => can("owner", p))).toBe(true);
   expect(manageableRoles("manager")).toEqual(["support"]);
   expect(manageableRoles("support")).toEqual([]);
