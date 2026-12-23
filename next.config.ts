@@ -12,7 +12,9 @@ const securityHeaders = [
 // signed-in person, so nothing here should be cached between requests.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["pg"],
+  // The Docker image needs a self-contained build. `next start`, which the browser tests use, can't run one.
+  output: process.env.BUILD_STANDALONE ? "standalone" : undefined,
+  serverExternalPackages: ["pg", "nodemailer"],
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
   turbopack: {
     root: import.meta.dirname,
