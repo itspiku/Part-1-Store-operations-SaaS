@@ -14,6 +14,8 @@ const grants = {
   "audit:read": ["owner", "manager"],
   "staff:manage": ["owner", "manager"],
   "store:manage": ["owner"],
+  // Download every order or customer at once.
+  "data:export": ["owner", "manager"],
   "billing:manage": ["owner"],
 } as const satisfies Record<string, readonly Role[]>;
 

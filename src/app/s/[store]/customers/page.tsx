@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Filters } from "@/components/filters";
-import { ButtonLink, Empty, PageHeader, Pagination, Panel, Table, Td, Th } from "@/components/ui";
+import { buttonClass, ButtonLink, Empty, PageHeader, Pagination, Panel, Table, Td, Th } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { pageParam, searchParam } from "@/lib/params";
 import { can } from "@/lib/permissions";
@@ -22,6 +22,10 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
   return (
     <>
       <PageHeader title="Customers">
+        {can(role, "data:export") && list.total > 0 && (
+          // Not a Link: Next.js would fetch the file ahead of time.
+          <a href={`/s/${slug}/customers/export?${new URLSearchParams({ ...(q && { q }) })}`} download className={buttonClass("secondary")}>Download CSV</a>
+        )}
         {can(role, "customer:write") && <ButtonLink href={`/s/${slug}/customers/new`}>New customer</ButtonLink>}
       </PageHeader>
       <Panel>

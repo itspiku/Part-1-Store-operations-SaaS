@@ -9,6 +9,8 @@ import { getSubscription, lockStore } from "./stores";
 
 export type OrderStatus = (typeof orders.$inferSelect)["status"];
 
+export const orderStatuses = orders.status.enumValues;
+
 /** Which status can follow which. */
 export const nextStatuses: Record<OrderStatus, OrderStatus[]> = {
   pending: ["paid", "cancelled"],
@@ -22,10 +24,9 @@ const MAX_TOTAL_CENTS = 100_000_000;
 
 export async function listOrders(
 const DAY = 24 * 60 * 60 * 1000;
-  ctx: StoreContext,
-  filter: { q?: string; status?: OrderStatus; page?: number },
-) {
-  const page = filter.page ?? 1;
+
+/** Needs a join to customers, because it searches their names. */
+export function orderFilter(ctx: StoreContext, filter: { q?: string; status?: OrderStatus }) {
   const where: (SQL | undefined)[] = [eq(orders.storeId, ctx.store.id)];
   if (filter.status) where.push(eq(orders.status, filter.status));
   if (filter.q) {
@@ -36,6 +37,15 @@ const DAY = 24 * 60 * 60 * 1000;
         ilike(customers.email, contains(filter.q)),
         number ? eq(orders.number, Number(number[1])) : undefined,
       ),
+  return and(...where);
+}
+
+export async function listOrders(
+  ctx: StoreContext,
+  filter: { q?: string; status?: OrderStatus; page?: number },
+) {
+  const page = filter.page ?? 1;
+  const where = orderFilter(ctx, filter);
     );
   }
   const join = and(eq(customers.storeId, orders.storeId), eq(customers.id, orders.customerId));
@@ -43,7 +53,7 @@ const DAY = 24 * 60 * 60 * 1000;
     .select({ order: orders, customerName: customers.name })
     .from(orders)
     .innerJoin(customers, join)
-    .where(and(...where))
+    .where(where)
     .orderBy(desc(orders.placedAt), desc(orders.number))
     .limit(PAGE_SIZE)
     .offset((page - 1) * PAGE_SIZE);
@@ -51,7 +61,7 @@ const DAY = 24 * 60 * 60 * 1000;
     .select({ total: count() })
     .from(orders)
     .innerJoin(customers, join)
-    .where(and(...where));
+    .where(where);
   return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
 

@@ -11,25 +11,31 @@ export const contains = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`
 
 export type CustomerInput = { name: string; email: string; phone: string | null };
 
-export async function listCustomers(ctx: StoreContext, filter: { q?: string; page?: number }) {
-  const page = filter.page ?? 1;
-  const where = and(
+export const customerFilter = (ctx: StoreContext, q?: string) =>
+  and(
     eq(customers.storeId, ctx.store.id),
-    filter.q
-      ? or(ilike(customers.name, contains(filter.q)), ilike(customers.email, contains(filter.q)))
-      : undefined,
+    q ? or(ilike(customers.name, contains(q)), ilike(customers.email, contains(q))) : undefined,
   );
-  const rows = await ctx.tx
+
+/** Customers with what they ordered and spent. Group by customers.id. */
+export const customerTotals = (ctx: StoreContext) =>
+  ctx.tx
     .select({
       id: customers.id,
       name: customers.name,
       email: customers.email,
+      phone: customers.phone,
       createdAt: customers.createdAt,
       orderCount: sql<number>`count(${orders.id})::int`,
       spentCents: sql<number>`coalesce(sum(${orders.paidCents} - ${orders.refundedCents}), 0)::float8`,
     })
     .from(customers)
-    .leftJoin(orders, and(eq(orders.storeId, customers.storeId), eq(orders.customerId, customers.id)))
+    .leftJoin(orders, and(eq(orders.storeId, customers.storeId), eq(orders.customerId, customers.id)));
+
+export async function listCustomers(ctx: StoreContext, filter: { q?: string; page?: number }) {
+  const page = filter.page ?? 1;
+  const where = customerFilter(ctx, filter.q);
+  const rows = await customerTotals(ctx)
     .where(where)
     .groupBy(customers.id)
     .orderBy(desc(customers.createdAt), customers.id)

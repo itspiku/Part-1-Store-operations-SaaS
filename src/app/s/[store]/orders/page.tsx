@@ -3,21 +3,20 @@ import Link from "next/link";
 import { Filters } from "@/components/filters";
 import { LocalTime } from "@/components/local-time";
 import { OrderStatus, orderStatusLabel } from "@/components/status";
-import { ButtonLink, Empty, PageHeader, Pagination, Panel, Table, Td, Th } from "@/components/ui";
+import { buttonClass, ButtonLink, Empty, PageHeader, Pagination, Panel, Table, Td, Th } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { choiceParam, pageParam, searchParam } from "@/lib/params";
 import { can } from "@/lib/permissions";
-import { listOrders } from "@/server/services/orders";
+import { listOrders, orderStatuses } from "@/server/services/orders";
 import { loadInStore } from "@/server/session";
 
 export const metadata: Metadata = { title: "Orders" };
-const statuses = ["pending", "paid", "shipped", "delivered", "cancelled"] as const;
 
 export default async function OrdersPage({ params, searchParams }: PageProps<"/s/[store]/orders">) {
   const { store: slug } = await params;
   const query = await searchParams;
   const q = searchParam(query.q);
-  const status = choiceParam(query.status, statuses);
+  const status = choiceParam(query.status, orderStatuses);
   const { list, role } = await loadInStore(slug, "order:read", async (ctx) => ({
     role: ctx.role,
     list: await listOrders(ctx, { q, status, page: pageParam(query.page) }),
@@ -25,11 +24,15 @@ export default async function OrdersPage({ params, searchParams }: PageProps<"/s
   return (
     <>
       <PageHeader title="Orders">
+        {can(role, "data:export") && list.total > 0 && (
+          // Not a Link: Next.js would fetch the file ahead of time.
+          <a href={`/s/${slug}/orders/export?${new URLSearchParams({ ...(q && { q }), ...(status && { status }) })}`} download className={buttonClass("secondary")}>Download CSV</a>
+        )}
         {can(role, "order:write") && <ButtonLink href={`/s/${slug}/orders/new`}>New order</ButtonLink>}
       </PageHeader>
       <Panel>
         <Filters q={q} placeholder="Order number, name or email"
-          select={{ name: "status", label: "Any status", value: status, options: statuses.map((s) => [s, orderStatusLabel(s)]) }} />
+          select={{ name: "status", label: "Any status", value: status, options: orderStatuses.map((s) => [s, orderStatusLabel(s)]) }} />
         {list.rows.length === 0 ? (
           <Empty title={q || status ? "No matching orders" : "No orders yet"}>
             {q || status ? <Link href={`/s/${slug}/orders`} className="text-accent underline underline-offset-4">Clear search</Link> : "Create the first one to get started."}
