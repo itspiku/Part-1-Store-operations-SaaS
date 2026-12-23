@@ -11,6 +11,8 @@ const schema = z.object({
   DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(5),
   BETTER_AUTH_SECRET: z.string().min(32),
   APP_URL: z.url(),
+  // The header holding the visitor's address, for login limits. The proxy in front must overwrite it.
+  CLIENT_IP_HEADER: z.string().optional().transform((value) => value || "x-forwarded-for"),
   // Without these three, the billing page explains that billing is off.
   STRIPE_SECRET_KEY: optional,
   STRIPE_WEBHOOK_SECRET: optional,
