@@ -3,6 +3,10 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 
+// Loading embedded-postgres makes Node finish with "success" even after a failure, so failed tests
+// would look like passes. Leaving first, with no code given, keeps the real result.
+process.prependListener("beforeExit", () => process.exit());
+
 export async function startPostgres(options: { dir: string; port: number; persistent: boolean }) {
   const output: string[] = [];
   const record = (line: unknown) => {
