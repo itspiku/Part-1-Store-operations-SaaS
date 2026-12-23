@@ -10,15 +10,16 @@ import { loadInStore } from "@/server/session";
 
 export const metadata: Metadata = { title: "Activity" };
 
-const kinds = [["order", "Orders"], ["refund", "Refunds"], ["customer", "Customers"], ["member", "Staff"], ["invitation", "Invitations"], ["store", "Store settings"], ["subscription", "Billing"]] as [string, string][];
+const kinds = [["order", "Orders"], ["refund", "Refunds"], ["customer", "Customers"], ["member", "Staff"], ["invitation", "Invitations"], ["store", "Store settings"], ["subscription", "Billing"], ["api_key", "API keys"], ["supplier_invoice", "Supplier invoices"]] as [string, string][];
 
 const verbs: Record<string, string> = {
   "order.created": "created order", "order.paid": "marked as paid", "order.shipped": "marked as shipped", "order.delivered": "marked as delivered", "order.cancelled": "cancelled order",
-  "refund.requested": "requested", "refund.approved": "approved", "refund.rejected": "rejected", "refund.succeeded": "completed", "refund.failed": "declined",
+  "refund.requested": "requested", "refund.approved": "approved", "refund.rejected": "rejected", "refund.succeeded": "completed", "refund.failed": "declined", "refund.recorded": "recorded a completed", "refund.reversed": "reversed",
   "customer.created": "added customer", "customer.updated": "updated customer", "customer.notes_updated": "changed notes for",
   "member.joined": "joined as staff:", "member.role_changed": "changed the role of", "member.removed": "removed",
   "invitation.created": "invited", "invitation.revoked": "cancelled the invitation for",
-  "store.created": "created store", "store.updated": "changed settings for",
+  "store.created": "created store", "store.updated": "changed settings for", "orders.exported": "downloaded orders from", "customers.exported": "downloaded customers from",
+  "api_key.created": "created API key", "api_key.revoked": "revoked API key", "supplier_invoice.received": "added invoice",
   "subscription.checkout_started": "started checkout for", "subscription.updated": "updated the subscription for",
 };
 
