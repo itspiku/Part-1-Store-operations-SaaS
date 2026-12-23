@@ -5,10 +5,12 @@
 import { randomUUID } from "node:crypto";
 import { Client, Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { createApiKey, revokeApiKey } from "@/server/services/api-keys";
 import { getCustomer, listCustomers, updateCustomerNotes } from "@/server/services/customers";
 import { changeOrderStatus, getOrder, listOrders } from "@/server/services/orders";
 import { approveRefund, listRefunds, rejectRefund, requestRefund } from "@/server/services/refunds";
 import { changeRole, inviteStaff, listStaff, removeMember, revokeInvitation } from "@/server/services/staff";
+import { getSupplierInvoice } from "@/server/services/supplier-invoices";
 import { listMyStores } from "@/server/services/stores";
 import { createPaidOrder, createTeam, createTestDatabase, type Team, type TestDatabase } from "./helpers";
 import { attemptCrossStoreAccess, findUnprotectedTables, listStoreTables } from "./isolation-probe";
@@ -37,6 +39,12 @@ async function fill(team: Team) {
     `cus_${team.slug}`,
   ]);
   await team.owner.run("staff:manage", (ctx) => inviteStaff(ctx, { email: "new@example.test", role: "support" }));
+  await team.owner.run("api:manage", (ctx) => createApiKey(ctx, { name: "Agent", canRecordRefunds: true }));
+  await db.admin.query(
+    `insert into supplier_invoices (store_id, id, type, supplier_name, number, issued, currency, total, details, approved_by, approved_at)
+     values ($1, gen_random_uuid(), 'invoice', 'Marsh & Co', 'S-1', '2026-05-04', 'GBP', 12.5, '{"lines": []}', 'Owner', now())`,
+    [team.storeId],
+  );
   return { orderId: order.id, refundId: refund.id };
 }
 
@@ -97,7 +105,7 @@ describe("raw SQL as store Alpha", () => {
     const tables = await listStoreTables(db.admin);
     // Guards against the list silently coming back short.
     expect(tables.map((t) => t.name)).toEqual(
-      expect.arrayContaining(["stores", "members", "invitations", "customers", "orders", "order_items", "refunds", "refund_items", "audit_log", "subscriptions"]),
+      expect.arrayContaining(["stores", "members", "invitations", "customers", "orders", "order_items", "refunds", "refund_items", "audit_log", "subscriptions", "api_keys", "supplier_invoices"]),
     );
     for (const table of tables) {
       const result = await attemptCrossStoreAccess(db, table, alpha.storeId, beta.storeId);
@@ -179,16 +187,19 @@ describe("through the app", () => {
     const ids = await db.admin.query(
       `select (select customer_id from orders where id = $1) as customer,
               (select id from members where store_id = $2 and role = 'support') as member,
-              (select id from invitations where store_id = $2) as invitation`,
+              (select id from invitations where store_id = $2) as invitation,
+              (select id from api_keys where store_id = $2) as key,
+              (select id from supplier_invoices where store_id = $2) as invoice`,
       [betaOrderId, beta.storeId],
     );
-    const { customer, member, invitation } = ids.rows[0];
+    const { customer, member, invitation, key, invoice } = ids.rows[0];
     const snapshot = () => db.admin.query(
       `select (select json_agg(o order by o.id) from orders o where store_id = $1) as orders,
               (select json_agg(r order by r.id) from refunds r where store_id = $1) as refunds,
               (select json_agg(c order by c.id) from customers c where store_id = $1) as customers,
               (select json_agg(m order by m.id) from members m where store_id = $1) as members,
-              (select json_agg(i order by i.id) from invitations i where store_id = $1) as invitations`,
+              (select json_agg(i order by i.id) from invitations i where store_id = $1) as invitations,
+              (select json_agg(k order by k.id) from api_keys k where store_id = $1) as keys`,
       [beta.storeId],
     ).then((r) => r.rows[0]);
     const before = await snapshot();
@@ -205,6 +216,8 @@ describe("through the app", () => {
       run("staff:manage", (ctx) => changeRole(ctx, member, "manager")),
       run("staff:manage", (ctx) => removeMember(ctx, member)),
       run("staff:manage", (ctx) => revokeInvitation(ctx, invitation)),
+      run("api:manage", (ctx) => revokeApiKey(ctx, key)),
+      run("invoice:read", (ctx) => getSupplierInvoice(ctx, invoice)),
     ];
     for (const result of await Promise.allSettled(attempts)) {
       expect(result).toMatchObject({ status: "rejected", reason: { code: "not_found" } });
