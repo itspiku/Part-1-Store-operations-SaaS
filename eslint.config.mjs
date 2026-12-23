@@ -5,7 +5,7 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "test-results/**", "playwright-report/**", ".local/**"]),
+  globalIgnores([".next/**", "out/**", "build/**", "ops/**", "next-env.d.ts", "test-results/**", "playwright-report/**", ".local/**"]),
   {
     // Pages and components reach store data only through withStore and
     // loadInStore, which check membership and choose the store.
