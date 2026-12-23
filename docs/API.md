@@ -86,4 +86,15 @@ Approved invoices come back through `PUT /api/v1/stores/{store}/supplier-invoice
 
 ## Connect Part 2
 
-Set `AGENT_STORE_API_URL=https://YOUR-SITE/api` and `AGENT_STORE_API_TOKEN` to a key that can record refunds. A key covers one store, so the agent serves that store. Customers and staff still need signed sessions (`AGENT_JWT_SECRET`), which this app doesn't issue yet.
+Set `AGENT_STORE_API_URL=https://YOUR-SITE/api` and `AGENT_STORE_API_TOKEN` to a key that can record refunds. A key covers one store, so the agent serves that store.
+
+To let staff in, set two values here and one in the agent. The secret is the same on both sides, at least 32 random characters, and different from the invoice reader's:
+
+| Here | In the agent |
+|---|---|
+| `SUPPORT_AGENT_URL=https://YOUR-AGENT` | nothing |
+| `SUPPORT_AGENT_SECRET=…` | `AGENT_JWT_SECRET=…` |
+
+**Refunds** then shows a button that opens the agent's chats with the person signed in, in the same way as the invoice reader. Managers and owners can approve refunds there.
+
+Customers can't get in this way, because this app has no customer accounts. A shop's own website has to sign them in: it makes the same kind of token as `entryToken` in `src/server/reader-tokens.ts`, with `role` set to `customer` and `sub` set to the customer's ID here.
