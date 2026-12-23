@@ -22,6 +22,9 @@ const schema = z.object({
   MAIL_FROM: optional,
   // Without this, the demo buttons are hidden.
   DEMO_PASSWORD: optional,
+  // The invoice reader (Part 4) and the secret shared with it. Without them, its button is hidden.
+  INVOICE_READER_URL: optional.pipe(z.url().optional()),
+  INVOICE_READER_SECRET: optional.pipe(z.string().min(32).optional()),
   // Protects the daily demo reset endpoint.
   CRON_SECRET: optional,
 });
@@ -38,8 +41,11 @@ export function env() {
     if (result.data.STRIPE_SECRET_KEY && !/^(sk|rk)_test_/.test(result.data.STRIPE_SECRET_KEY)) {
       throw new Error("STRIPE_SECRET_KEY must be a test key. This app never takes real payments.");
     }
+    if (result.data.SMTP_URL && !result.data.MAIL_FROM) throw new Error("Set MAIL_FROM as well as SMTP_URL.");
+    if (Boolean(result.data.INVOICE_READER_URL) !== Boolean(result.data.INVOICE_READER_SECRET)) {
+      throw new Error("Set INVOICE_READER_URL and INVOICE_READER_SECRET together.");
+    }
     cached = result.data;
   }
   return cached;
-    if (result.data.SMTP_URL && !result.data.MAIL_FROM) throw new Error("Set MAIL_FROM as well as SMTP_URL.");
 }
